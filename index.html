@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tetris Evolution - Larger Grid</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+            overflow: hidden;
+        }
+        canvas {
+            border: 4px solid #475569;
+            background-color: #020617;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+            max-width: 100%;
+            height: auto;
+            image-rendering: pixelated; /* 線をくっきりさせる */
+        }
+        .grid-container {
+            display: grid;
+            grid-template-columns: auto 240px;
+            gap: 20px;
+        }
+        @media (max-width: 768px) {
+            .grid-container {
+                grid-template-columns: 1fr;
+                gap: 10px;
+            }
+            .sidebar-item {
+                padding: 0.5rem !important;
+            }
+        }
+        .target-reached {
+            color: #fcd34d !important;
+            text-shadow: 0 0 10px rgba(252, 211, 77, 0.5);
+        }
+        .control-btn {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-2 sm:p-4">
+
+    <div class="mb-2 sm:mb-4 text-center">
+        <h1 class="text-2xl sm:text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500 italic">TETRIS EVOLUTION</h1>
+        <p class="text-xs sm:text-sm text-slate-400">Target: <span class="font-bold text-yellow-500">50,000 pts</span></p>
+    </div>
+
+    <div class="grid-container">
+        <!-- Game Board Area -->
+        <div class="relative flex justify-center">
+            <!-- サイズを 240x400 から 300x500 (25px * 12x20) に拡大 -->
+            <canvas id="tetris" width="300" height="500"></canvas>
+            <div id="overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-black/80 hidden z-10">
+                <h2 id="status-text" class="text-3xl font-bold mb-2 text-white">GAME OVER</h2>
+                <p id="final-score-text" class="text-xl mb-4 text-blue-300"></p>
+                <button onclick="resetGame()" class="px-8 py-3 bg-blue-600 hover:bg-blue-500 rounded-full font-bold transition transform active:scale-95 text-white">RESTART</button>
+            </div>
+        </div>
+
+        <!-- Sidebar / Stats Area -->
+        <div class="flex flex-row md:flex-col gap-2 md:gap-4 overflow-x-auto md:overflow-visible pb-2 md:pb-0">
+            <div class="sidebar-item bg-slate-800 p-3 rounded-xl border border-slate-700 min-w-[100px] flex-1">
+                <p class="text-[10px] text-slate-400 uppercase tracking-widest">High Score</p>
+                <p id="high-score" class="text-lg sm:text-2xl font-mono font-bold text-yellow-500">0</p>
+            </div>
+
+            <div class="sidebar-item bg-slate-800 p-3 rounded-xl border border-slate-700 flex-1">
+                <p class="text-[10px] text-slate-400 uppercase tracking-widest">Score</p>
+                <p id="score" class="text-lg sm:text-3xl font-mono font-bold text-blue-400">0</p>
+                <div class="w-full bg-slate-700 h-1.5 mt-1 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="bg-blue-500 h-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <button id="start-btn" onclick="togglePause()" class="sidebar-item px-4 md:py-3 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold transition transform active:scale-95 text-xs sm:text-base">PAUSE</button>
+        </div>
+    </div>
+
+    <!-- On-Screen Controls -->
+    <div class="mt-4 sm:mt-6 w-full max-w-[400px] grid grid-cols-3 gap-3">
+        <div class="flex items-center justify-center">
+            <button class="control-btn w-14 h-14 sm:w-20 sm:h-20 bg-slate-700 hover:bg-slate-600 rounded-full flex items-center justify-center text-3xl shadow-lg border-b-4 border-slate-900 active:border-b-0 active:translate-y-1 transition-all" 
+                    onpointerdown="handleControlStart('left')" onpointerup="handleControlEnd()" onpointerleave="handleControlEnd()">
+                ←
+            </button>
+        </div>
+        
+        <div class="flex flex-col gap-2 items-center">
+            <button class="control-btn w-14 h-14 sm:w-20 sm:h-20 bg-slate-700 hover:bg-slate-600 rounded-full flex items-center justify-center text-3xl shadow-lg border-b-4 border-slate-900 active:border-b-0 active:translate-y-1 transition-all" 
+                    onpointerdown="handleControlStart('rotate')">
+                ↻
+            </button>
+            <button class="control-btn w-14 h-14 sm:w-20 sm:h-20 bg-blue-600 hover:bg-blue-500 rounded-full flex items-center justify-center text-sm font-bold shadow-lg border-b-4 border-blue-900 active:border-b-0 active:translate-y-1 transition-all" 
+                    onpointerdown="handleControlStart('drop')">
+                DROP
+            </button>
+        </div>
+
+        <div class="flex items-center justify-center">
+            <button class="control-btn w-14 h-14 sm:w-20 sm:h-20 bg-slate-700 hover:bg-slate-600 rounded-full flex items-center justify-center text-3xl shadow-lg border-b-4 border-slate-900 active:border-b-0 active:translate-y-1 transition-all" 
+                    onpointerdown="handleControlStart('right')" onpointerup="handleControlEnd()" onpointerleave="handleControlEnd()">
+                →
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('tetris');
+        const context = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const highScoreElement = document.getElementById('high-score');
+        const progressBar = document.getElementById('progress-bar');
+        const overlay = document.getElementById('overlay');
+        const statusText = document.getElementById('status-text');
+        const finalScoreText = document.getElementById('final-score-text');
+
+        const ROWS = 20;
+        const COLS = 12;
+        const BLOCK_SIZE = 25; // 20から25に拡大
+        const TARGET_SCORE = 50000;
+
+        let highScore = parseInt(localStorage.getItem('tetris-high-score')) || 0;
+        highScoreElement.innerText = highScore.toLocaleString();
+
+        // 1ユニットをブロックサイズにスケーリング
+        context.scale(BLOCK_SIZE, BLOCK_SIZE);
+
+        /**
+         * 盤面の背景にグリッドをはっきりと描画する関数
+         */
+        function drawBackground() {
+            // 背景の塗りつぶし
+            context.fillStyle = '#020617';
+            context.fillRect(0, 0, COLS, ROWS);
+
+            // グリッドの描画設定
+            context.strokeStyle = 'rgba(255, 255, 255, 0.18)'; 
+            context.lineWidth = 0.04; 
+
+            // 1マスごとに四角を描画
+            for (let x = 0; x < COLS; x++) {
+                for (let y = 0; y < ROWS; y++) {
+                    context.strokeRect(x, y, 1, 1);
+                }
+            }
+            
+            // 外枠ガイドライン
+            context.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+            context.beginPath();
+            for (let x = 0; x <= COLS; x++) {
+                context.moveTo(x, 0);
+                context.lineTo(x, ROWS);
+            }
+            for (let y = 0; y <= ROWS; y++) {
+                context.moveTo(0, y);
+                context.lineTo(COLS, y);
+            }
+            context.stroke();
+        }
+
+        function arenaSweep() {
+            let rowCount = 0;
+            outer: for (let y = arena.length - 1; y > 0; --y) {
+                for (let x = 0; x < arena[y].length; ++x) {
+                    if (arena[y][x] === 0) continue outer;
+                }
+                const row = arena.splice(y, 1)[0].fill(0);
+                arena.unshift(row);
+                ++y;
+                rowCount++;
+            }
+
+            if (rowCount > 0) {
+                const basePoints = [0, 100, 300, 700, 1500];
+                const levelBonus = Math.floor(player.lines / 10) + 1;
+                player.score += (basePoints[rowCount] || 2000) * levelBonus;
+                player.lines += rowCount;
+                updateScore();
+            }
+        }
+
+        function collide(arena, player) {
+            const [m, o] = [player.matrix, player.pos];
+            for (let y = 0; y < m.length; ++y) {
+                for (let x = 0; x < m[y].length; ++x) {
+                    if (m[y][x] !== 0 &&
+                       (arena[y + o.y] && arena[y + o.y][x + o.x]) !== 0) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function createMatrix(w, h) {
+            const matrix = [];
+            while (h--) matrix.push(new Array(w).fill(0));
+            return matrix;
+        }
+
+        function createPiece(type) {
+            if (type === 'I') return [[0, 1, 0, 0], [0, 1, 0, 0], [0, 1, 0, 0], [0, 1, 0, 0]];
+            else if (type === 'L') return [[0, 2, 0], [0, 2, 0], [0, 2, 2]];
+            else if (type === 'J') return [[0, 3, 0], [0, 3, 0], [3, 3, 0]];
+            else if (type === 'O') return [[4, 4], [4, 4]];
+            else if (type === 'Z') return [[5, 5, 0], [0, 5, 5], [0, 0, 0]];
+            else if (type === 'S') return [[0, 6, 6], [6, 6, 0], [0, 0, 0]];
+            else if (type === 'T') return [[0, 7, 0], [7, 7, 7], [0, 0, 0]];
+        }
+
+        function drawMatrix(matrix, offset) {
+            matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        context.fillStyle = colors[value];
+                        context.fillRect(x + offset.x, y + offset.y, 1, 1);
+                        
+                        // 光沢エフェクト
+                        context.lineWidth = 0.08;
+                        context.strokeStyle = 'rgba(255,255,255,0.5)';
+                        context.strokeRect(x + offset.x + 0.05, y + offset.y + 0.05, 0.9, 0.9);
+                        
+                        // 境界線
+                        context.strokeStyle = 'rgba(0,0,0,0.3)';
+                        context.strokeRect(x + offset.x, y + offset.y, 1, 1);
+                    }
+                });
+            });
+        }
+
+        function draw() {
+            drawBackground();
+            drawMatrix(arena, {x: 0, y: 0});
+            drawMatrix(player.matrix, player.pos);
+        }
+
+        function merge(arena, player) {
+            player.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        arena[y + player.pos.y][x + player.pos.x] = value;
+                    }
+                });
+            });
+        }
+
+        function rotate(matrix, dir) {
+            for (let y = 0; y < matrix.length; ++y) {
+                for (let x = 0; x < y; ++x) {
+                    [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+                }
+            }
+            if (dir > 0) matrix.forEach(row => row.reverse());
+            else matrix.reverse();
+        }
+
+        function playerDrop() {
+            player.pos.y++;
+            if (collide(arena, player)) {
+                player.pos.y--;
+                merge(arena, player);
+                playerReset();
+                arenaSweep();
+                updateScore();
+            }
+            dropCounter = 0;
+        }
+
+        function playerMove(offset) {
+            player.pos.x += offset;
+            if (collide(arena, player)) {
+                player.pos.x -= offset;
+            }
+        }
+
+        function playerReset() {
+            const pieces = 'TJLOSZI';
+            player.matrix = createPiece(pieces[pieces.length * Math.random() | 0]);
+            player.pos.y = 0;
+            player.pos.x = (arena[0].length / 2 | 0) - (player.matrix[0].length / 2 | 0);
+            if (collide(arena, player)) gameOver();
+        }
+
+        function playerRotate(dir) {
+            const pos = player.pos.x;
+            let offset = 1;
+            rotate(player.matrix, dir);
+            while (collide(arena, player)) {
+                player.pos.x += offset;
+                offset = -(offset + (offset > 0 ? 1 : -1));
+                if (offset > player.matrix[0].length) {
+                    rotate(player.matrix, -dir);
+                    player.pos.x = pos;
+                    return;
+                }
+            }
+        }
+
+        let controlTimer = null;
+        function handleControlStart(action) {
+            if (isGameOver || isPaused) return;
+            
+            if (action === 'left') {
+                playerMove(-1);
+                controlTimer = setInterval(() => playerMove(-1), 100);
+            } else if (action === 'right') {
+                playerMove(1);
+                controlTimer = setInterval(() => playerMove(1), 100);
+            } else if (action === 'rotate') {
+                playerRotate(1);
+            } else if (action === 'drop') {
+                while (!collide(arena, player)) player.pos.y++;
+                player.pos.y--;
+                merge(arena, player);
+                playerReset();
+                arenaSweep();
+                updateScore();
+            }
+        }
+
+        function handleControlEnd() {
+            if (controlTimer) {
+                clearInterval(controlTimer);
+                controlTimer = null;
+            }
+        }
+
+        let dropCounter = 0;
+        let dropInterval = 1000;
+        let lastTime = 0;
+        let isPaused = false;
+        let isGameOver = false;
+
+        function update(time = 0) {
+            if (isPaused || isGameOver) return;
+            const deltaTime = time - lastTime;
+            lastTime = time;
+            dropCounter += deltaTime;
+            if (dropCounter > dropInterval) playerDrop();
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        function updateScore() {
+            scoreElement.innerText = player.score.toLocaleString();
+            const progress = Math.min(100, (player.score / TARGET_SCORE) * 100);
+            progressBar.style.width = progress + '%';
+            
+            if (player.score >= TARGET_SCORE) scoreElement.classList.add('target-reached');
+
+            if (player.score > highScore) {
+                highScore = player.score;
+                localStorage.setItem('tetris-high-score', highScore);
+                highScoreElement.innerText = highScore.toLocaleString();
+            }
+            dropInterval = Math.max(100, 1000 - (player.lines * 15));
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            document.getElementById('start-btn').innerText = isPaused ? 'RESUME' : 'PAUSE';
+            if (!isPaused) update();
+        }
+
+        function gameOver() {
+            isGameOver = true;
+            statusText.innerText = player.score >= TARGET_SCORE ? "TARGET REACHED!" : "GAME OVER";
+            finalScoreText.innerText = "Final Score: " + player.score.toLocaleString();
+            overlay.classList.remove('hidden');
+        }
+
+        function resetGame() {
+            arena.forEach(row => row.fill(0));
+            player.score = 0;
+            player.lines = 0;
+            isGameOver = false;
+            scoreElement.classList.remove('target-reached');
+            overlay.classList.add('hidden');
+            playerReset();
+            updateScore();
+            update();
+        }
+
+        const colors = [null, '#FF0D72', '#0DC2FF', '#0DFF72', '#F538FF', '#FF8E0D', '#FFE138', '#3877FF'];
+        const arena = createMatrix(COLS, ROWS);
+        const player = { pos: {x: 0, y: 0}, matrix: null, score: 0, lines: 0 };
+
+        document.addEventListener('keydown', event => {
+            if (isGameOver) return;
+            if (event.keyCode === 37) playerMove(-1);
+            else if (event.keyCode === 39) playerMove(1);
+            else if (event.keyCode === 40) playerDrop();
+            else if (event.keyCode === 38) playerRotate(1);
+            else if (event.keyCode === 32) {
+                while (!collide(arena, player)) player.pos.y++;
+                player.pos.y--;
+                merge(arena, player);
+                playerReset();
+                arenaSweep();
+                updateScore();
+            }
+        });
+
+        playerReset();
+        updateScore();
+        update();
+    </script>
+</body>
+</html>
